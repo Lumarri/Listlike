@@ -1,7 +1,7 @@
 ﻿name: listlike
 description: Tu música, contigo. Importa playlists y guarda tus archivos de audio.
 publish_to: 'none'
-version: 1.5.0+6
+version: 1.5.1+7
 
 environment:
   sdk: ^3.13.5

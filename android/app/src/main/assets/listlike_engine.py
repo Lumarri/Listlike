@@ -1,4 +1,4 @@
-"""One warm extractor process, two network lanes, one audio conversion at a time.
+"""One warm extractor process with two bounded download and WAV lanes.
 
 The Android host publishes each file and acknowledges it before it is deleted.
 Only JSON events go to stdout; extractor diagnostics go to stderr.
@@ -17,9 +17,11 @@ import sys
 import threading
 import time
 import unicodedata
+import wave
 
 _output_lock = threading.Lock()
 _conversion = threading.Semaphore(1)
+_wav_conversion = threading.Semaphore(2 if (os.cpu_count() or 1) >= 4 else 1)
 _match_locks = {}
 
 
@@ -83,6 +85,23 @@ def _match_cached(ydl, track, cache, key):
     temp.write_text(json.dumps({'url': url, 'time': time.time()}))
     temp.replace(cached)
     return url
+
+
+def compatible_wav(source):
+    """Only bypass conversion for a complete PCM WAV matching our output."""
+    if source.suffix.lower() != '.wav':
+        return False
+    try:
+        with wave.open(str(source), 'rb') as audio:
+            frames = audio.getnframes()
+            if not (audio.getcomptype() == 'NONE' and audio.getsampwidth() == 2
+                    and audio.getframerate() == 44100 and audio.getnchannels() == 2
+                    and frames > 0):
+                return False
+            audio.setpos(frames - 1)
+            return len(audio.readframes(1)) == 4
+    except (OSError, EOFError, wave.Error):
+        return False
 
 
 def convert_audio(source, target, track, ffmpeg):
@@ -188,14 +207,15 @@ def run(config):
                             raise ValueError('No se pudo descargar el archivo de audio completo.')
                     downloaded = time.monotonic()
                     emit('progress', index=index, fraction=.8, phase='Esperando conversión')
-                    if config['format'] == 'm4a' and source.suffix.lower() == '.m4a':
+                    if ((config['format'] == 'm4a' and source.suffix.lower() == '.m4a')
+                            or (config['format'] == 'wav' and compatible_wav(source))):
                         # The source is already in the chosen format; publish it
                         # directly without launching FFmpeg or copying it twice.
                         target = source
                         emit('progress', index=index, fraction=.95, phase='Guardando')
                     else:
                         target = lane_dir / ('output.' + config['format'])
-                        with _conversion:
+                        with (_wav_conversion if config['format'] == 'wav' else _conversion):
                             emit('progress', index=index, fraction=.85, phase='Convirtiendo a ' + config['format'].upper())
                             convert_audio(source, target, track, config['ffmpeg'])
                             emit('progress', index=index, fraction=.95, phase='Guardando')

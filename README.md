@@ -1,8 +1,8 @@
 # Listlike
 
-Tu m?sica, organizada a tu manera. Listlike es una app Flutter para importar playlists p?blicas, reproducirlas y guardar canciones individuales en Android.
+Tu música, organizada a tu manera. Listlike es una app Flutter para importar playlists públicas, reproducirlas y guardar canciones individuales en Android.
 
-[Descargar APK para Android](../../releases/latest) ? [Uso](#instalar-y-usar) ? [Plataformas compatibles](#plataformas) ? [Desarrollo](#desarrollo)
+[Descargar APK para Android](https://github.com/Lumarri/Listlike/releases/latest) · [Uso](#instalar-y-usar) · [Plataformas compatibles](#plataformas) · [Desarrollo](#desarrollo)
 
 ## Capturas
 
@@ -16,7 +16,7 @@ App Flutter en español para pegar una playlist pública y descargar sus cancion
 
 ## Instalar y usar
 
-Descarga el APK desde [Releases](../../releases/latest) e inst?lalo en Android 10 o superior, ARM64. Es un APK de prueba con firma de desarrollo. Si estás descargando con una versión anterior, deja terminar la descarga antes de instalar la actualización.
+Descarga el APK desde [Releases](https://github.com/Lumarri/Listlike/releases/latest) e instálalo en Android 10 o superior, ARM64. Es un APK de prueba con firma de desarrollo. Si estás descargando con una versión anterior, deja terminar la descarga antes de instalar la actualización.
 
 1. Copia el enlace desde Compartir en la aplicación de música.
 2. Pégalo en Listlike y revisa las canciones.
@@ -44,7 +44,7 @@ El motor musical se entrega dentro del APK mediante [youtubedl-android](https://
 
 Biblioteca e historial locales, búsqueda, filtros, favoritos, ordenación, vista de lista/cuadrícula, reproductor, cola, progreso, cancelación y reintento. Se incluyen cuatro colecciones de muestra con doce piezas sintéticas originales. No son canciones de artistas de las plataformas.
 
-JSON/M3U y archivos HTTPS directos siguen disponibles como función adicional; las plantillas están en `examples/`. En Android se convierten al formato elegido, al igual que las muestras. La b?squeda de coincidencias reutiliza resultados para canciones repetidas. Hasta dos canciones se preparan en paralelo y una se convierte a la vez; cuando el audio de origen ya es M4A se guarda directamente sin una conversión adicional; cada archivo terminado se guarda inmediatamente. Si cancelas, se conservan las canciones ya guardadas. Admite hasta 500 canciones por lista, 100 MB por archivo de origen y 2 GB por archivo convertido. En escritorio los archivos directos mantienen su formato original y admiten 50 MB por archivo. No hay servicio de descarga en segundo plano.
+JSON/M3U y archivos HTTPS directos siguen disponibles como función adicional; las plantillas están en `examples/`. En Android se convierten al formato elegido, al igual que las muestras. La búsqueda de coincidencias reutiliza resultados para canciones repetidas. Hasta dos canciones se preparan en paralelo; para WAV pueden convertirse hasta dos al mismo tiempo en dispositivos con al menos cuatro núcleos. Los WAV PCM de 16 bits, 44,1 kHz y estéreo y los M4A compatibles se guardan directamente sin conversión; cada archivo terminado se guarda inmediatamente. Si cancelas, se conservan las canciones ya guardadas. Admite hasta 500 canciones por lista, 100 MB por archivo de origen y 2 GB por archivo convertido. En escritorio los archivos directos mantienen su formato original y admiten 50 MB por archivo. No hay servicio de descarga en segundo plano.
 
 ## Desarrollo
 
@@ -57,7 +57,7 @@ flutter test
 flutter build apk --release --target-platform android-arm64
 ```
 
-La lectura inicial de p?ginas de YouTube se procesa fuera del hilo principal para mantener fluida la interfaz. Para las capturas reales de Flutter: `flutter test tool/preview_test.dart --update-goldens`. Para ejecutar en un teléfono conectado: `flutter run`. El APK usa firma de desarrollo; configura una firma propia para una distribución de producción.
+La lectura inicial de páginas de YouTube se procesa fuera del hilo principal para mantener fluida la interfaz. Para las capturas reales de Flutter: `flutter test tool/preview_test.dart --update-goldens`. Para ejecutar en un teléfono conectado: `flutter run`. El APK usa firma de desarrollo; configura una firma propia para una distribución de producción.
 
 Para comprobar descargas en paralelo, cancelación, archivos individuales, WAV, M4A y MP3 a 320 kb/s, instala `yt-dlp` en un entorno Python de desarrollo y ejecuta `python tool/verify_pipeline.py` con FFmpeg y ffprobe en PATH. La prueba usa únicamente muestras originales en un servidor local. Los tiempos medidos dependen de la red y del dispositivo.
 

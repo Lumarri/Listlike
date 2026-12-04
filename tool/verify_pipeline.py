@@ -22,6 +22,10 @@ fixture = BASE / 'source.m4a'
 subprocess.run(['ffmpeg', '-y', '-v', 'error', '-i', str(ROOT / 'assets/audio/session_0_0.wav'),
                 '-ar', '44100', '-ac', '2', '-c:a', 'aac', '-b:a', '128k', str(fixture)], check=True)
 audio = fixture.read_bytes()
+wav_fixture = BASE / 'source.wav'
+subprocess.run(['ffmpeg', '-y', '-v', 'error', '-i', str(ROOT / 'assets/audio/session_0_0.wav'),
+                '-ar', '44100', '-ac', '2', '-c:a', 'pcm_s16le', str(wav_fixture)], check=True)
+wav_audio = wav_fixture.read_bytes()
 state = {'active': 0, 'peak': 0}
 lock = Lock()
 
@@ -34,16 +38,17 @@ class Handler(BaseHTTPRequestHandler):
         if 'missing' in self.path:
             self.send_error(404)
             return
+        content = wav_audio if self.path.endswith('.wav') else audio
         self.send_response(200)
-        self.send_header('Content-Type', 'audio/mp4')
-        self.send_header('Content-Length', str(len(audio)))
+        self.send_header('Content-Type', 'audio/wav' if self.path.endswith('.wav') else 'audio/mp4')
+        self.send_header('Content-Length', str(len(content)))
         self.end_headers()
         with lock:
             state['active'] += 1
             state['peak'] = max(state['peak'], state['active'])
         try:
-            for offset in range(0, len(audio), 8192):
-                self.wfile.write(audio[offset:offset + 8192])
+            for offset in range(0, len(content), 8192):
+                self.wfile.write(content[offset:offset + 8192])
                 self.wfile.flush()
                 time.sleep(.035)
         except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
@@ -57,14 +62,14 @@ server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
 Thread(target=server.serve_forever, daemon=True).start()
 
 
-def run(name, format, workers=2, cancel=False, partial=False):
+def run(name, format, workers=2, cancel=False, partial=False, direct_wav=False):
     work = BASE / f'{name}-{time.time_ns()}'
     work.mkdir()
     saved = work / 'saved'
     saved.mkdir()
     count = 4
     tracks = [{'title': f'Original {i}', 'artist': 'Listlike Sessions', 'durationSeconds': 16,
-               'audioUrl': f'http://127.0.0.1:{server.server_port}/{"missing" if partial and i == 2 else str(i)}.m4a'} for i in range(count)]
+               'audioUrl': f'http://127.0.0.1:{server.server_port}/{"missing" if partial and i == 2 else str(i)}.{"wav" if direct_wav else "m4a"}'} for i in range(count)]
     config = {'work': str(work), 'cache': str(BASE / 'cache'), 'tracks': tracks, 'format': format,
               'workers': workers, 'ffmpeg': shutil.which('ffmpeg')}
     bundled = ROOT / 'build/verification/yt-dlp-bundled.zip'
@@ -123,13 +128,17 @@ def run(name, format, workers=2, cancel=False, partial=False):
             assert probe['codec_name'] == 'mp3' and probe['bit_rate'] == '320000', probe
         elif format == 'wav':
             assert probe['codec_name'] == 'pcm_s16le' and probe['sample_rate'] == '44100' and probe['channels'] == 2, probe
+            if direct_wav:
+                assert path.read_bytes() == wav_audio
         else:
             assert probe['codec_name'] == 'aac', probe
         subprocess.run(['ffmpeg', '-v', 'error', '-i', str(path), '-f', 'null', '-'], check=True)
     if partial:
         assert any(e['event'] == 'error' and e['index'] == 2 for e in events)
     assert first_saved < elapsed, (first_saved, elapsed)
-    assert peak_tracks <= workers and peak_converters == (0 if format == 'm4a' else 1), events
+    max_converters = 0 if format == 'm4a' or direct_wav else (min(workers, 2) if format == 'wav' else 1)
+    assert peak_tracks <= workers and peak_converters <= max_converters, events
+    assert max_converters == 0 or peak_converters > 0, events
     return {'name': name, 'seconds': round(elapsed, 3), 'firstSavedSeconds': round(first_saved, 3),
             'peakTracks': peak_tracks, 'peakConversions': peak_converters, 'files': len(paths), 'codec': probe}
 
@@ -140,7 +149,7 @@ try:
     parallel = run('parallel', 'wav')
     assert parallel['peakTracks'] == 2, parallel
     assert parallel['seconds'] < sequential['seconds'], (sequential, parallel)
-    results = [sequential, parallel, run('mp3', 'mp3'), run('m4a-partial', 'm4a', partial=True), run('cancel', 'wav', cancel=True)]
+    results = [sequential, parallel, run('mp3', 'mp3'), run('m4a-partial', 'm4a', partial=True), run('cancel', 'wav', cancel=True), run('wav-direct', 'wav', direct_wav=True)]
     report = {'downloadsPeak': parallel['peakTracks'], 'results': results,
               'controlledSpeedup': round(sequential['seconds'] / parallel['seconds'], 2)}
     (BASE / 'result.json').write_text(json.dumps(report, indent=2), encoding='utf-8')
