@@ -1,0 +1,11 @@
+{
+  "title": "Mis archivos de audio",
+  "tracks": [
+    {
+      "title": "Mi canción",
+      "artist": "Mi artista",
+      "durationSeconds": 180,
+      "audioUrl": "https://tu-servidor.example/musica/cancion.mp3"
+    }
+  ]
+}

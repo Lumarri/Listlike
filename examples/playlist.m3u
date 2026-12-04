@@ -1,0 +1,4 @@
+#EXTM3U
+#PLAYLIST:Mis archivos de audio
+#EXTINF:180,Mi artista - Mi canción
+https://tu-servidor.example/musica/cancion.mp3
