@@ -74,7 +74,7 @@ class MediaEngine {
     if (!_listening) {
       _listening = true;
       _channel.setMethodCallHandler((call) async {
-        if (call.method == 'progress') {
+        if (call.method == 'progress' || call.method == 'pauseState') {
           final event = Map<String, dynamic>.from(call.arguments as Map);
           _listeners[event['id']]?.call(event);
         }
@@ -101,6 +101,19 @@ class MediaEngine {
 
   Future<void> cancel(String id) async {
     if (available) await _channel.invokeMethod<void>('cancel', {'id': id});
+  }
+
+  Future<void> setPaused(String id, bool paused) async {
+    _checkPlatform();
+    try {
+      await _channel.invokeMethod<void>(paused ? 'pause' : 'resume', {
+        'id': id,
+      });
+    } on PlatformException catch (e) {
+      throw StateError(
+        e.message ?? 'No se pudo cambiar el estado de la descarga.',
+      );
+    }
   }
 
   Future<void> openDownloads() async {

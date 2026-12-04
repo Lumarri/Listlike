@@ -8,7 +8,7 @@ Tu música, organizada a tu manera. Listlike es una app Flutter para importar pl
 
 Pantallas reales de la interfaz con las colecciones de muestra incluidas en la app.
 
-<img src="screenshots/listlike-mobile.png" width="260" alt="Biblioteca en Android"> <img src="screenshots/listlike-detail.png" width="260" alt="Detalle de una playlist"> <img src="screenshots/listlike-settings.png" width="260" alt="Ajustes de audio">
+<img src="screenshots/listlike-mobile.png" width="200" alt="Biblioteca en Android"> <img src="screenshots/listlike-detail.png" width="200" alt="Detalle de una playlist"> <img src="screenshots/listlike-selection.png" width="200" alt="Selección de canciones"> <img src="screenshots/listlike-settings.png" width="200" alt="Ajustes de audio">
 
 ![Biblioteca en una ventana de escritorio](screenshots/listlike-desktop.png)
 
@@ -20,7 +20,9 @@ Descarga el APK desde [Releases](https://github.com/Lumarri/Listlike/releases/la
 
 1. Copia el enlace desde Compartir en la aplicación de música.
 2. Pégalo en Listlike y revisa las canciones.
-3. Pulsa **Descargar playlist**. Cada canción se guarda en una carpeta de la playlist dentro de **Descargas / Listlike**, en cuanto termina.
+3. Pulsa **Descargar playlist**, elige las canciones y confirma. Cada canción se guarda en una carpeta de la playlist dentro de **Descargas / Listlike**, en cuanto termina.
+
+En Android puedes pausar y reanudar la descarga activa desde la pantalla **Descargas** o desde la notificación. La pausa conserva el progreso mientras el proceso de descarga siga activo. Si Android detiene la app o se fuerza su cierre, los archivos terminados se conservan, pero una descarga parcial no se reanuda después de reiniciar la app. Una pausa prolongada también puede hacer que la fuente cierre la conexión.
 
 La descarga activa puede continuar en segundo plano y muestra una notificación de progreso. En Android 13 o posterior, permite las notificaciones para verlas. Si fuerzas la detención de la app, Android interrumpe el proceso; las canciones ya guardadas se conservan. MP3 a **320 kb/s** es el formato inicial; puedes elegir M4A o WAV en Ajustes. WAV se guarda como PCM de 16 bits, 44,1 kHz y estéreo, y ocupa aproximadamente 10 MB por minuto. Se selecciona el mejor audio disponible antes de convertir a MP3. El bitrate de salida no recupera calidad que no exista en el original. La carpeta incluye las canciones numeradas, `playlist.m3u`, `fuentes.json` con la procedencia real de cada audio y `LEEME.txt` con las canciones omitidas y sus motivos. Las descargas incompletas muestran un aviso en la app.
 

@@ -143,6 +143,8 @@ def run(config):
             isolated = True
         except OSError:
             pass
+    # The Android host must not signal the process group before setsid().
+    emit('ready', isolated=isolated, pid=os.getpid())
 
     def watch_cancel():
         while not finished.wait(.1):

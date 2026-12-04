@@ -40,6 +40,17 @@ class MainActivity : FlutterActivity() {
         }
         channel.setMethodCallHandler { call, result ->
             when (call.method) {
+                "pause", "resume" -> {
+                    val id = call.argument<String>("id")!!
+                    val pause = call.method == "pause"
+                    try {
+                        check(downloader.setPaused(id, pause)) { "La descarga aún no está lista o ya terminó." }
+                        DownloadForegroundService.setPaused(id, pause)
+                        result.success(null)
+                    } catch (error: Exception) {
+                        result.error("media", error.message ?: "No se pudo cambiar el estado de la descarga.", null)
+                    }
+                }
                 "cancel" -> {
                     val id = call.argument<String>("id")!!
                     if (!downloader.cancel(id)) {
@@ -63,9 +74,16 @@ class MainActivity : FlutterActivity() {
                                 requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 2107)
                             }
                             val id = args["id"] as String
-                            DownloadForegroundService.begin(applicationContext, id, args["title"] as String) {
-                                if (!downloader.cancel(id)) cancelled.add(id)
-                            }
+                            DownloadForegroundService.begin(applicationContext, id, args["title"] as String,
+                                { if (!downloader.cancel(id)) cancelled.add(id) },
+                                { paused ->
+                                    val changed = downloader.setPaused(id, paused)
+                                    if (changed) {
+                                        try { channel.invokeMethod("pauseState", mapOf("id" to id, "paused" to paused)) }
+                                        catch (_: Exception) { }
+                                    }
+                                    changed
+                                })
                         } catch (error: Exception) {
                             val message = if (error is IllegalStateException && error.message?.contains("playlist") == true)
                                 error.message else "No se pudo iniciar la descarga en segundo plano."

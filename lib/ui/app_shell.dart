@@ -10,6 +10,7 @@ import '../state/app_controller.dart';
 import 'import_dialog.dart';
 import 'settings_page.dart';
 import 'theme.dart';
+import 'track_selection_dialog.dart';
 import 'widgets.dart';
 
 class AppShell extends StatefulWidget {
@@ -100,20 +101,20 @@ class _AppShellState extends State<AppShell> {
     }
   }
 
-  void download(MusicPlaylist playlist) {
+  Future<void> download(MusicPlaylist playlist) async {
     if (playlist.downloadableCount == 0) {
       open(playlist);
       message('Esta lista no contiene canciones disponibles para descargar.');
       return;
     }
+    final tracks = await showDialog<List<Track>>(
+      context: context,
+      builder: (_) => TrackSelectionDialog(playlist: playlist),
+    );
+    if (!mounted || tracks == null || tracks.isEmpty) return;
     try {
-      app.enqueue(playlist);
+      app.enqueue(playlist.copyWith(tracks: tracks));
       navigate(1);
-      if (playlist.downloadableCount < playlist.tracks.length) {
-        message(
-          'Se intentarán descargar ${playlist.downloadableCount} de ${playlist.tracks.length} canciones disponibles.',
-        );
-      }
     } catch (e) {
       message(e is StateError ? e.message.toString() : e.toString());
     }
@@ -1448,6 +1449,7 @@ class _AppShellState extends State<AppShell> {
     final status = switch (job.status) {
       DownloadStatus.queued => 'En cola',
       DownloadStatus.downloading => 'Descargando…',
+      DownloadStatus.paused => 'Pausada',
       DownloadStatus.saved => 'Guardada',
       DownloadStatus.cancelled => 'Cancelada',
       DownloadStatus.failed => 'No se pudo descargar',
@@ -1464,6 +1466,19 @@ class _AppShellState extends State<AppShell> {
               'Abrir Descargas',
               style: TextStyle(fontSize: 10),
             ),
+          ),
+        if (job.status == DownloadStatus.downloading &&
+            app.downloader.engine.available)
+          IconButton(
+            tooltip: 'Pausar descarga',
+            onPressed: () => run(() => app.setDownloadPaused(job, true)),
+            icon: const Icon(Icons.pause_circle_outline_rounded, size: 21),
+          ),
+        if (job.status == DownloadStatus.paused)
+          IconButton(
+            tooltip: 'Reanudar descarga',
+            onPressed: () => run(() => app.setDownloadPaused(job, false)),
+            icon: const Icon(Icons.play_circle_outline_rounded, size: 21),
           ),
         if (job.isActive)
           IconButton(
@@ -1490,7 +1505,7 @@ class _AppShellState extends State<AppShell> {
       margin: const EdgeInsets.only(bottom: 14),
       padding: EdgeInsets.all(wide ? 21 : 16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: Palette.surface,
         border: Border.all(color: Palette.border),
         borderRadius: BorderRadius.circular(12),
       ),
@@ -1556,7 +1571,9 @@ class _AppShellState extends State<AppShell> {
                 ),
               ),
             ),
-          if (job.isActive && job.phase != null)
+          if (job.isActive &&
+              job.status != DownloadStatus.paused &&
+              job.phase != null)
             Padding(
               padding: const EdgeInsets.only(top: 10),
               child: Text(

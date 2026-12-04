@@ -9,7 +9,7 @@ import '../domain/models.dart';
 import 'folder_storage.dart';
 import 'media_engine.dart';
 
-enum DownloadStatus { queued, downloading, saved, cancelled, failed }
+enum DownloadStatus { queued, downloading, paused, saved, cancelled, failed }
 
 class DownloadJob {
   DownloadJob(this.playlist, {this.format = 'mp3'})
@@ -25,7 +25,9 @@ class DownloadJob {
   String? phase;
   String? savedPath;
   bool get isActive =>
-      status == DownloadStatus.queued || status == DownloadStatus.downloading;
+      status == DownloadStatus.queued ||
+      status == DownloadStatus.downloading ||
+      status == DownloadStatus.paused;
 }
 
 class DownloadCancelled implements Exception {}
@@ -55,6 +57,17 @@ class DownloadService {
     unawaited(engine.cancel(job.id).catchError((_) {}));
   }
 
+  Future<void> setPaused(DownloadJob job, bool paused) async {
+    final expected = paused
+        ? DownloadStatus.downloading
+        : DownloadStatus.paused;
+    if (job.status != expected) return;
+    await engine.setPaused(job.id, paused);
+    if (job.status == expected) {
+      job.status = paused ? DownloadStatus.paused : DownloadStatus.downloading;
+    }
+  }
+
   void _checkCancelled(DownloadJob job) {
     if (_cancelled.contains(job.id)) throw DownloadCancelled();
   }
@@ -79,6 +92,16 @@ class DownloadService {
           format: job.format,
           demo: job.playlist.isDemo,
           onProgress: (event) {
+            if (event['paused'] is bool) {
+              if (job.status == DownloadStatus.downloading ||
+                  job.status == DownloadStatus.paused) {
+                job.status = event['paused'] == true
+                    ? DownloadStatus.paused
+                    : DownloadStatus.downloading;
+                onProgress();
+              }
+              return;
+            }
             job.progress = (event['progress'] as num).toDouble().clamp(0, 1);
             job.finishedTracks = (event['completed'] as num).toInt();
             job.bytesReceived = (event['bytes'] as num).toInt();

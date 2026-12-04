@@ -203,6 +203,11 @@ class AppController extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> setDownloadPaused(DownloadJob job, bool paused) async {
+    await downloader.setPaused(job, paused);
+    if (!_disposed) notifyListeners();
+  }
+
   Future<void> _persistHistory() async {
     await _preferences?.setString(
       'listlike.history.v1',

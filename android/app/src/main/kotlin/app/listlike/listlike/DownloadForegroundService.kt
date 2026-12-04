@@ -28,21 +28,26 @@ class DownloadForegroundService : Service() {
         private var lastUpdate = 0L
         private var finishedBeforeStart: String? = null
         private var onTimeout: (() -> Unit)? = null
+        private var onTogglePause: ((Boolean) -> Boolean)? = null
+        private var paused = false
 
-        fun begin(context: Context, id: String, playlist: String, cancel: () -> Unit) {
+        fun begin(context: Context, id: String, playlist: String, cancel: () -> Unit, togglePause: (Boolean) -> Boolean) {
             check(Looper.myLooper() == Looper.getMainLooper())
             check(activeId == null) { "Ya hay una playlist descargándose en segundo plano." }
             activeId = id
             title = playlist
             latest = null
+            paused = false
             lastUpdate = 0L
             finishedBeforeStart = null
             onTimeout = cancel
+            onTogglePause = togglePause
             try {
                 context.startForegroundService(Intent(context, DownloadForegroundService::class.java))
             } catch (error: Exception) {
                 activeId = null
                 onTimeout = null
+                onTogglePause = null
                 throw error
             }
         }
@@ -56,6 +61,14 @@ class DownloadForegroundService : Service() {
                     service?.showProgress()
                     lastUpdate = now
                 }
+            }
+        }
+
+        fun setPaused(id: String, value: Boolean) {
+            main.post {
+                if (id != activeId) return@post
+                paused = value
+                service?.showProgress()
             }
         }
 
@@ -85,6 +98,12 @@ class DownloadForegroundService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         startForeground(NOTIFICATION, notification("Preparando descarga", null, true))
+        if (intent?.action == "app.listlike.TOGGLE_PAUSE") {
+            val target = !paused
+            try {
+                if (onTogglePause?.invoke(target) == true) paused = target
+            } catch (_: Exception) { }
+        }
         val finished = finishedBeforeStart
         if (finished != null) {
             finishedBeforeStart = null
@@ -108,7 +127,17 @@ class DownloadForegroundService : Service() {
             .setOnlyAlertOnce(true)
             .setOngoing(ongoing)
             .setAutoCancel(!ongoing)
-            .apply { if (ongoing) setProgress(100, percent ?: 0, percent == null) }
+            .apply {
+                if (ongoing) {
+                    setProgress(100, percent ?: 0, percent == null)
+                    val toggle = Intent(this@DownloadForegroundService, DownloadForegroundService::class.java)
+                        .setAction("app.listlike.TOGGLE_PAUSE")
+                    val action = PendingIntent.getService(this@DownloadForegroundService, 1, toggle,
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+                    addAction(if (paused) android.R.drawable.ic_media_play else android.R.drawable.ic_media_pause,
+                        if (paused) "Reanudar" else "Pausar", action)
+                }
+            }
             .build()
     }
 
@@ -118,7 +147,8 @@ class DownloadForegroundService : Service() {
             (it.coerceIn(0.0, 1.0) * 100).toInt()
         }
         val done = (event?.get("completed") as? Number)?.toInt() ?: 0
-        val text = if (percent == null) "Preparando descarga" else "$percent % · $done canciones guardadas"
+        val text = if (paused) "Pausada · $done canciones guardadas"
+            else if (percent == null) "Preparando descarga" else "$percent % · $done canciones guardadas"
         getSystemService(NotificationManager::class.java).notify(NOTIFICATION, notification(text, percent, true))
     }
 
@@ -127,6 +157,7 @@ class DownloadForegroundService : Service() {
         getSystemService(NotificationManager::class.java).notify(NOTIFICATION, notification(message, null, false))
         activeId = null
         onTimeout = null
+        onTogglePause = null
         stopSelf()
     }
 

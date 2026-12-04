@@ -20,6 +20,7 @@ void main() {
     'desktop': const Size(1440, 1000),
     'mobile': const Size(390, 844),
     'detail': const Size(390, 844),
+    'selection': const Size(390, 844),
     'settings': const Size(390, 844),
   }.entries) {
     testWidgets('render ${entry.key}', (tester) async {
@@ -46,8 +47,12 @@ void main() {
         await tester.tap(find.text('Ajustes').last);
         await tester.pumpAndSettle();
       }
-      if (entry.key == 'detail') {
+      if (entry.key == 'detail' || entry.key == 'selection') {
         await tester.tap(find.text('Un domingo sin prisa').first);
+        await tester.pumpAndSettle();
+      }
+      if (entry.key == 'selection') {
+        await tester.tap(find.text('Descargar playlist'));
         await tester.pumpAndSettle();
       }
       await expectLater(

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -18,6 +19,67 @@ void main() {
   tearDown(() {
     messenger.setMockMethodCallHandler(channel, null);
     debugDefaultTargetPlatformOverride = null;
+  });
+
+  test('pause and resume address the active native download', () async {
+    final calls = <String>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call.method);
+      expect(call.arguments, {'id': '123'});
+      return null;
+    });
+    final engine = MediaEngine(channel: channel);
+    await engine.setPaused('123', true);
+    await engine.setPaused('123', false);
+    expect(calls, ['pause', 'resume']);
+  });
+
+  test('a paused job stays active until it resumes', () async {
+    messenger.setMockMethodCallHandler(channel, (call) async => null);
+    final service = DownloadService(engine: MediaEngine(channel: channel));
+    final job = DownloadJob(demoPlaylists().first)
+      ..status = DownloadStatus.downloading;
+    await service.setPaused(job, true);
+    expect(job.status, DownloadStatus.paused);
+    expect(job.isActive, isTrue);
+    await service.setPaused(job, false);
+    expect(job.status, DownloadStatus.downloading);
+    service.dispose();
+  });
+
+  test('notification pause and resume update the running job', () async {
+    final completion = Completer<Object?>();
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      expect(call.method, 'download');
+      return completion.future;
+    });
+    final service = DownloadService(engine: MediaEngine(channel: channel));
+    final job = DownloadJob(demoPlaylists().first)
+      ..status = DownloadStatus.downloading;
+    final running = service.downloadToFolder(job, () {});
+    await Future<void>.delayed(Duration.zero);
+    Future<void> state(bool paused) async {
+      await messenger.handlePlatformMessage(
+        channel.name,
+        channel.codec.encodeMethodCall(
+          MethodCall('pauseState', {'id': job.id, 'paused': paused}),
+        ),
+        (_) {},
+      );
+    }
+
+    await state(true);
+    expect(job.status, DownloadStatus.paused);
+    await state(false);
+    expect(job.status, DownloadStatus.downloading);
+    completion.complete({
+      'path': 'Descargas/Listlike/test',
+      'completed': 3,
+      'bytes': 1,
+      'failed': 0,
+    });
+    await running;
+    service.dispose();
   });
 
   test(

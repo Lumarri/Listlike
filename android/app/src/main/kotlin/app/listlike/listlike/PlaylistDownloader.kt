@@ -4,6 +4,8 @@ import android.content.ContentValues
 import android.content.Context
 import android.net.Uri
 import android.provider.MediaStore
+import android.system.Os
+import android.system.OsConstants
 import android.util.Log
 import org.json.JSONArray
 import org.json.JSONObject
@@ -18,11 +20,43 @@ class PlaylistDownloader(
     private val context: Context,
     private val progress: (Map<String, Any>) -> Unit,
 ) {
-    private val active = ConcurrentHashMap<String, File>()
+    private class Control(val work: File) {
+        var process: Process? = null
+        var ready = false
+        var isolated = false
+        var pid = 0
+        @Volatile var paused = false
+    }
+
+    companion object {
+        private val active = ConcurrentHashMap<String, Control>()
+    }
+
+    private fun signal(control: Control, pause: Boolean) {
+        val process = checkNotNull(control.process)
+        check(control.isolated && control.pid > 1 && process.isAlive) { "No se puede pausar esta descarga." }
+        Os.kill(-control.pid, if (pause) OsConstants.SIGSTOP else OsConstants.SIGCONT)
+    }
+
+    fun setPaused(id: String, pause: Boolean): Boolean {
+        val control = active[id] ?: return false
+        synchronized(control) {
+            if (!control.ready || File(control.work, "cancel").exists()) return false
+            if (control.paused != pause) signal(control, pause)
+            control.paused = pause
+        }
+        return true
+    }
 
     fun cancel(id: String): Boolean {
-        val work = active[id] ?: return false
-        File(work, "cancel").writeText("")
+        val control = active[id] ?: return false
+        synchronized(control) {
+            if (control.ready && control.paused) {
+                try { signal(control, false) } catch (_: Exception) { }
+            }
+            control.paused = false
+            File(control.work, "cancel").writeText("")
+        }
         return true
     }
 
@@ -36,7 +70,8 @@ class PlaylistDownloader(
         val tracks = args["tracks"] as List<Map<String, Any?>>
         require(tracks.isNotEmpty() && tracks.size <= 500)
         val work = File(context.cacheDir, "playlist-downloads/$id").apply { mkdirs() }
-        active[id] = work
+        val control = Control(work)
+        active[id] = control
         // A cancel can arrive while the bundled runtime is initializing.
         if (wasCancelled()) File(work, "cancel").writeText("")
         val stamp = SimpleDateFormat("yyyy-MM-dd_HH-mm-ss-SSS", Locale.ROOT).format(Date())
@@ -101,12 +136,18 @@ class PlaylistDownloader(
             }
             update()
             process = builder.start()
+            synchronized(control) { control.process = process }
             process.inputStream.bufferedReader().useLines { lines ->
                 lines.forEach { line ->
                     if (!line.startsWith("{")) return@forEach
                     val event = JSONObject(line)
                     val index = event.optInt("index", -1)
                     when (event.optString("event")) {
+                        "ready" -> synchronized(control) {
+                            control.isolated = event.optBoolean("isolated")
+                            control.pid = event.optInt("pid")
+                            control.ready = true
+                        }
                         "progress" -> if (index in tracks.indices && !cancelled()) {
                             fractions[index] = maxOf(fractions[index], event.optDouble("fraction", 0.0).coerceIn(0.0, .95))
                             phases[index] = event.optString("phase")
@@ -123,7 +164,7 @@ class PlaylistDownloader(
                                 val name = "${(index + 1).toString().padStart(3, '0')} - ${safeName("${track["artist"]} - ${track["title"]}")}.$format"
                                 publish(relative, name, when (format) {
                                     "mp3" -> "audio/mpeg"; "wav" -> "audio/wav"; else -> "audio/mp4"
-                                }, audio.inputStream(), ::cancelled)
+                                }, audio.inputStream(), ::cancelled) { control.paused }
                                 bytes += audio.length()
                                 files[index] = JSONObject().put("file", name)
                                     .put("requestedTitle", track["title"]).put("requestedArtist", track["artist"])
@@ -162,7 +203,7 @@ class PlaylistDownloader(
             return mapOf("path" to displayPath, "completed" to files.size, "bytes" to bytes,
                 "failed" to failures.size, "cancelled" to cancelled())
         } finally {
-            process?.let { if (it.isAlive) { File(work, "cancel").writeText(""); it.waitFor(3, java.util.concurrent.TimeUnit.SECONDS); it.destroy() } }
+            process?.let { if (it.isAlive) { cancel(id); it.waitFor(3, java.util.concurrent.TimeUnit.SECONDS); it.destroy() } }
             if (files.isNotEmpty()) {
                 try {
                     val m3u = StringBuilder("#EXTM3U\n#PLAYLIST:${title.replace('\n', ' ')}\n")
@@ -170,7 +211,7 @@ class PlaylistDownloader(
                         val track = tracks[index]
                         m3u.append("#EXTINF:${track["durationSeconds"] ?: -1},${track["artist"]} - ${track["title"]}\n${entry.getString("file")}\n")
                     }
-                    fun text(name: String, mime: String, content: String) = publish(relative, name, mime, content.byteInputStream()) { false }
+                    fun text(name: String, mime: String, content: String) = publish(relative, name, mime, content.byteInputStream(), { false })
                     text("playlist.m3u", "audio/x-mpegurl", m3u.toString())
                     text("fuentes.json", "application/json", JSONArray(files.values.toList()).toString(2))
                     text("LEEME.txt", "text/plain", "Listlike — $title\n${files.size}/${tracks.size} canciones guardadas.\n" +
@@ -185,7 +226,7 @@ class PlaylistDownloader(
         }
     }
 
-    private fun publish(relative: String, name: String, mime: String, source: java.io.InputStream, cancelled: () -> Boolean) {
+    private fun publish(relative: String, name: String, mime: String, source: java.io.InputStream, cancelled: () -> Boolean, paused: () -> Boolean = { false }) {
         var uri: Uri? = null
         try {
             uri = context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, ContentValues().apply {
@@ -197,6 +238,7 @@ class PlaylistDownloader(
             source.use { input -> context.contentResolver.openOutputStream(uri)?.use { output ->
                 val buffer = ByteArray(128 * 1024)
                 while (true) {
+                    while (paused() && !cancelled()) Thread.sleep(100)
                     check(!cancelled()) { "Descarga cancelada." }
                     val count = input.read(buffer)
                     if (count < 0) break
