@@ -198,7 +198,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   ),
                   const SizedBox(height: 8),
                   const Text(
-                    'Cada playlist se guarda en su propia carpeta. Las canciones quedan disponibles una por una, con nombres numerados y su orden. Mantén la app abierta mientras descarga.',
+                    'Cada playlist se guarda en su propia carpeta. Puedes usar otras aplicaciones mientras se descarga; activa las notificaciones para ver el progreso.',
                     style: TextStyle(
                       fontSize: 12,
                       height: 1.7,

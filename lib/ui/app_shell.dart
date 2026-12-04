@@ -1425,7 +1425,7 @@ class _AppShellState extends State<AppShell> {
       ),
       const SizedBox(height: 28),
       infoNote(
-        'Cada playlist tiene su carpeta en Descargas / Listlike. Las canciones aparecen conforme terminan. Si cancelas, las ya guardadas se conservan. Mantén la app abierta mientras descarga.',
+        'Cada playlist tiene su carpeta en Descargas / Listlike. Las canciones aparecen conforme terminan y se conservan si cancelas. En Android puedes seguir usando otras aplicaciones durante la descarga.',
       ),
       const SizedBox(height: 24),
       if (app.jobs.isEmpty)

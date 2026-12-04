@@ -8,6 +8,21 @@ import 'package:http/testing.dart';
 import 'package:listlike/domain/models.dart';
 import 'package:listlike/services/download_service.dart';
 import 'package:listlike/services/folder_storage.dart';
+import 'package:listlike/state/app_controller.dart';
+
+class DelayedDownload extends DownloadService {
+  final done = Completer<void>();
+  late void Function() progress;
+
+  @override
+  Future<void> downloadToFolder(
+    DownloadJob job,
+    void Function() onProgress,
+  ) async {
+    progress = onProgress;
+    await done.future;
+  }
+}
 
 class MemoryFolder implements FolderStorage {
   final files = <String, Uint8List>{};
@@ -39,6 +54,19 @@ MusicPlaylist playlist({
 );
 
 void main() {
+  test(
+    'a running download can report and finish after the controller closes',
+    () async {
+      final download = DelayedDownload();
+      final app = AppController(downloader: download);
+      app.enqueue(playlist());
+      await Future<void>.delayed(Duration.zero);
+      app.dispose();
+      download.progress();
+      download.done.complete();
+      await Future<void>.delayed(Duration.zero);
+    },
+  );
   setUp(() => debugDefaultTargetPlatformOverride = TargetPlatform.windows);
   tearDown(() => debugDefaultTargetPlatformOverride = null);
   test(

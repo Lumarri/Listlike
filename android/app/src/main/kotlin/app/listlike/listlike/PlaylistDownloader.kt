@@ -80,7 +80,8 @@ class PlaylistDownloader(
             context.assets.open("listlike_engine.py").use { inputStream -> script.outputStream().use { inputStream.copyTo(it) } }
             val config = JSONObject().put("work", work.absolutePath)
                 .put("cache", File(context.cacheDir, "media-cache").absolutePath)
-                .put("tracks", input).put("format", format).put("workers", 2)
+                .put("tracks", input).put("format", format)
+                .put("workers", if (Runtime.getRuntime().availableProcessors() >= 4) 3 else 2)
                 .put("ffmpeg", "$native/libffmpeg.so").put("quickjs", "$native/libqjs.so")
                 .put("ytDlp", File(base, "yt-dlp/yt-dlp").absolutePath)
             val configFile = File(work, "request.json").apply { writeText(config.toString()) }

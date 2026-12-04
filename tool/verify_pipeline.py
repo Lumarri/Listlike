@@ -149,7 +149,9 @@ try:
     parallel = run('parallel', 'wav')
     assert parallel['peakTracks'] == 2, parallel
     assert parallel['seconds'] < sequential['seconds'], (sequential, parallel)
-    results = [sequential, parallel, run('mp3', 'mp3'), run('m4a-partial', 'm4a', partial=True), run('cancel', 'wav', cancel=True), run('wav-direct', 'wav', direct_wav=True)]
+    three = run('three-lanes', 'wav', workers=3)
+    assert three['peakTracks'] == 3, three
+    results = [sequential, parallel, three, run('mp3', 'mp3'), run('m4a-partial', 'm4a', partial=True), run('cancel', 'wav', cancel=True), run('wav-direct', 'wav', direct_wav=True)]
     report = {'downloadsPeak': parallel['peakTracks'], 'results': results,
               'controlledSpeedup': round(sequential['seconds'] / parallel['seconds'], 2)}
     (BASE / 'result.json').write_text(json.dumps(report, indent=2), encoding='utf-8')

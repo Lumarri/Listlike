@@ -177,7 +177,9 @@ class AppController extends ChangeNotifier {
         job.status = DownloadStatus.downloading;
         notifyListeners();
         try {
-          await downloader.downloadToFolder(job, notifyListeners);
+          await downloader.downloadToFolder(job, () {
+            if (!_disposed) notifyListeners();
+          });
           if (job.status != DownloadStatus.cancelled) {
             job.status = DownloadStatus.saved;
           }
@@ -189,7 +191,7 @@ class AppController extends ChangeNotifier {
           }
         }
         await _persistHistory();
-        notifyListeners();
+        if (!_disposed) notifyListeners();
       }
     } finally {
       _workerRunning = false;

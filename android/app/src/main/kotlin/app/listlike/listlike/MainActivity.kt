@@ -1,7 +1,9 @@
 ﻿package app.listlike.listlike
 
 import android.content.Intent
-import android.view.WindowManager
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import android.util.Log
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
@@ -32,7 +34,10 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "app.listlike/media")
-        downloader = PlaylistDownloader(applicationContext) { event -> runOnUiThread { channel.invokeMethod("progress", event) } }
+        downloader = PlaylistDownloader(applicationContext) { event ->
+            DownloadForegroundService.progress(event)
+            runOnUiThread { channel.invokeMethod("progress", event) }
+        }
         channel.setMethodCallHandler { call, result ->
             when (call.method) {
                 "cancel" -> {
@@ -52,6 +57,22 @@ class MainActivity : FlutterActivity() {
                 else -> {
                     @Suppress("UNCHECKED_CAST")
                     val args = call.arguments as? Map<String, Any?> ?: emptyMap()
+                    if (call.method == "download") {
+                        try {
+                            if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                                requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 2107)
+                            }
+                            val id = args["id"] as String
+                            DownloadForegroundService.begin(applicationContext, id, args["title"] as String) {
+                                if (!downloader.cancel(id)) cancelled.add(id)
+                            }
+                        } catch (error: Exception) {
+                            val message = if (error is IllegalStateException && error.message?.contains("playlist") == true)
+                                error.message else "No se pudo iniciar la descarga en segundo plano."
+                            result.error("media", message, null)
+                            return@setMethodCallHandler
+                        }
+                    }
                     // A whole playlist must never block a play/inspect request.
                     val executor = if (call.method == "download" || call.method == "update") worker else interactiveWorker
                     executor.execute {
@@ -90,9 +111,20 @@ class MainActivity : FlutterActivity() {
                                 "download" -> download(args)
                                 else -> throw IllegalArgumentException("Acción desconocida")
                             } }
+                            if (call.method == "download") {
+                                @Suppress("UNCHECKED_CAST")
+                                val summary = value as Map<String, Any>
+                                val message = if (summary["cancelled"] == true) "Descarga cancelada"
+                                    else if ((summary["failed"] as Number).toInt() > 0) "Descarga terminada con canciones omitidas"
+                                    else "Descarga terminada · ${summary["completed"]} canciones guardadas"
+                                DownloadForegroundService.finish(args["id"] as String, message)
+                            }
                             runOnUiThread { result.success(value) }
                         } catch (e: Exception) {
                             Log.e("ListlikeMedia", "Media operation failed: ${call.method}", e)
+                            if (call.method == "download") {
+                                DownloadForegroundService.finish(args["id"] as String, friendlyError(e))
+                            }
                             runOnUiThread { result.error("media", friendlyError(e), null) }
                         }
                     }
@@ -105,7 +137,6 @@ class MainActivity : FlutterActivity() {
         if (initialized) return
         YoutubeDL.getInstance().init(applicationContext)
         initialized = true
-        File(cacheDir, "playlist-downloads").deleteRecursively()
         // Updates are explicit: checking GitHub must not delay a pasted playlist.
     }
 
@@ -160,12 +191,10 @@ class MainActivity : FlutterActivity() {
         val id = args["id"] as String
         checkCancelled(id)
         FFmpeg.getInstance().init(applicationContext)
-        runOnUiThread { window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
         try {
             return downloader.download(args) { cancelled.contains(id) }
         } finally {
             cancelled.remove(id)
-            runOnUiThread { window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
         }
     }
 

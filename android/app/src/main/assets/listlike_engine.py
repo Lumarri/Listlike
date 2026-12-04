@@ -1,4 +1,4 @@
-"""One warm extractor process with two bounded download and WAV lanes.
+"""One warm extractor process with bounded download and WAV lanes.
 
 The Android host publishes each file and acknowledges it before it is deleted.
 Only JSON events go to stdout; extractor diagnostics go to stderr.
@@ -239,8 +239,9 @@ def run(config):
                             path.unlink(missing_ok=True)
                     tasks.task_done()
     try:
-        with concurrent.futures.ThreadPoolExecutor(max_workers=min(2, config.get('workers', 2))) as pool:
-            futures = [pool.submit(lane, i) for i in range(min(2, config.get('workers', 2)))]
+        workers = max(1, min(3, config.get('workers', 2), len(tracks)))
+        with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
+            futures = [pool.submit(lane, i) for i in range(workers)]
             for future in futures:
                 future.result()
         emit('done')
