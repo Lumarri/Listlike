@@ -17,12 +17,211 @@ import sys
 import threading
 import time
 import unicodedata
+import urllib.error
+import urllib.parse
+import urllib.request
 import wave
 
 _output_lock = threading.Lock()
 _conversion = threading.Semaphore(1)
 _wav_conversion = threading.Semaphore(2 if (os.cpu_count() or 1) >= 4 else 1)
 _match_locks = {}
+_art_locks = {}
+_lyrics_lock = threading.Lock()
+_lyrics_slots = threading.BoundedSemaphore(3)
+_lyrics_last = 0.0
+_lyrics_blocked_until = 0.0
+
+
+def _safe_art_url(url):
+    try:
+        parsed = urllib.parse.urlsplit(url)
+        host = (parsed.hostname or '').lower()
+        return (parsed.scheme == 'https' and not parsed.username and not parsed.password
+                and (host in ('i.ytimg.com', 'img.youtube.com', 'i.scdn.co')
+                     or host == 'dzcdn.net' or host.endswith('.dzcdn.net')))
+    except (TypeError, ValueError):
+        return False
+
+
+class _ArtworkRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if not _safe_art_url(newurl):
+            raise ValueError('Invalid artwork redirect')
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def load_artwork(track, info, cache):
+    """Get a small known-provider JPEG/PNG, without delaying audio on failure."""
+    candidates = [track.get('coverUrl'), info.get('thumbnail')]
+    for url in dict.fromkeys(value for value in candidates if value and _safe_art_url(value)):
+        key = hashlib.sha256(url.encode()).hexdigest()
+        with _art_locks.setdefault(key, threading.Lock()):
+            path = cache / (key + '.image')
+            try:
+                if path.exists() and time.time() - path.stat().st_mtime < 30 * 86400:
+                    data = path.read_bytes()
+                else:
+                    opener = urllib.request.build_opener(_ArtworkRedirect())
+                    request = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
+                    with opener.open(request, timeout=3) as response:
+                        data = response.read(2 * 1024 * 1024 + 1)
+                    if len(data) > 2 * 1024 * 1024:
+                        continue
+                    if data.startswith(b'\xff\xd8\xff') or data.startswith(b'\x89PNG\r\n\x1a\n'):
+                        cache.mkdir(parents=True, exist_ok=True)
+                        path.write_bytes(data)
+                if data.startswith(b'\xff\xd8\xff'):
+                    return data, 'image/jpeg'
+                if data.startswith(b'\x89PNG\r\n\x1a\n'):
+                    return data, 'image/png'
+            except (OSError, ValueError):
+                continue
+    return None
+
+
+def parse_lrc(lyrics):
+    timed = []
+    for line in (lyrics or '').splitlines():
+        stamps = list(re.finditer(r'\[(\d{1,3}):(\d{2}(?:[.:]\d+)?)\]', line))
+        text = re.sub(r'\[\d{1,3}:\d{2}(?:[.:]\d+)?\]', '', line).strip()
+        for stamp in stamps:
+            seconds = float(stamp.group(2).replace(':', '.'))
+            timed.append((text, int((int(stamp.group(1)) * 60 + seconds) * 1000)))
+    return sorted(timed, key=lambda pair: pair[1])
+
+
+def embed_metadata(path, artwork, lyrics):
+    """Attach cover and lyrics without re-encoding audio."""
+    timed = parse_lrc(lyrics)
+    if artwork is None and not timed:
+        return False
+    working = path.with_name(path.stem + '.tagging' + path.suffix)
+    try:
+        # Keep the downloaded audio intact if tagging fails or storage runs out.
+        shutil.copyfile(path, working)
+        if working.suffix.lower() == '.m4a':
+            from mutagen.mp4 import MP4, MP4Cover
+            audio = MP4(str(working))
+            if audio.tags is None:
+                audio.add_tags()
+            if artwork is not None:
+                data, mime = artwork
+                audio['covr'] = [MP4Cover(data, imageformat=MP4Cover.FORMAT_JPEG if mime == 'image/jpeg' else MP4Cover.FORMAT_PNG)]
+            if timed:
+                audio['\xa9lyr'] = ['\n'.join(text for text, _ in timed)]
+            audio.save()
+        else:
+            from mutagen.id3 import APIC, ID3, ID3NoHeaderError, SYLT, USLT
+            if working.suffix.lower() == '.wav':
+                from mutagen.wave import WAVE
+                audio = WAVE(str(working))
+                if audio.tags is None:
+                    audio.add_tags()
+                tags = audio.tags
+            else:
+                try:
+                    tags = ID3(str(working))
+                except ID3NoHeaderError:
+                    tags = ID3()
+            if artwork is not None:
+                data, mime = artwork
+                tags.delall('APIC')
+                tags.add(APIC(encoding=3, mime=mime, type=3, desc='Cover', data=data))
+            if timed:
+                tags.delall('SYLT')
+                tags.delall('USLT')
+                tags.add(SYLT(encoding=3, lang='und', format=2, type=1, desc='', text=timed))
+                tags.add(USLT(encoding=3, lang='und', desc='', text='\n'.join(text for text, _ in timed)))
+            if working.suffix.lower() == '.wav':
+                audio.save()
+            else:
+                tags.save(str(working), v2_version=3)
+        working.replace(path)
+        return True
+    except Exception as error:
+        print('Metadata unavailable: ' + str(error)[-300:], file=sys.stderr, flush=True)
+        return False
+    finally:
+        try:
+            working.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+
+def embed_artwork(path, artwork):
+    return embed_metadata(path, artwork, None)
+
+
+def load_synced_lyrics(track, cache):
+    """Fetch conservative, duration-matched LRC from LRCLIB; no key required."""
+    global _lyrics_last, _lyrics_blocked_until
+    title, artist = track.get('title', '').strip(), track.get('artist', '').strip()
+    duration = track.get('durationSeconds') or 0
+    if not title or not artist or artist.lower() in ('youtube', 'unknown') or not 1 <= duration <= 3600:
+        return None
+    identity = json.dumps([title.casefold(), artist.casefold(), duration], ensure_ascii=False)
+    path = cache / (hashlib.sha256(identity.encode()).hexdigest() + '.lrc')
+    try:
+        if path.exists() and time.time() - path.stat().st_mtime < 30 * 86400:
+            return path.read_text(encoding='utf-8')
+    except OSError:
+        pass
+    params = urllib.parse.urlencode({'track_name': title, 'artist_name': artist, 'duration': duration})
+    request = urllib.request.Request('https://lrclib.net/api/get?' + params,
+        headers={'User-Agent': 'Listlike v1.8.0 (https://github.com/Lumarri/Listlike)'})
+    try:
+        with _lyrics_lock:
+            now = time.monotonic()
+            if now < _lyrics_blocked_until:
+                return None
+            delay = .35 - (now - _lyrics_last)
+            if delay > 0:
+                time.sleep(delay)
+            try:
+                with urllib.request.urlopen(request, timeout=4) as response:
+                    body = response.read(512 * 1024 + 1)
+                    if len(body) > 512 * 1024:
+                        return None
+                    record = json.loads(body)
+            except urllib.error.HTTPError as error:
+                if error.code == 429:
+                    try:
+                        delay = max(1, min(3600, int(error.headers.get('Retry-After', '60'))))
+                    except ValueError:
+                        delay = 60
+                    _lyrics_blocked_until = time.monotonic() + delay
+                return None
+            finally:
+                _lyrics_last = time.monotonic()
+        lyrics = record.get('syncedLyrics')
+        result_title, result_artist = words(record.get('trackName') or ''), words(record.get('artistName') or '')
+        requested_title, requested_artist = words(title), words(artist)
+        if (not isinstance(lyrics, str) or not re.search(r'\[\d{1,3}:\d{2}(?:[.:]\d+)?\]', lyrics)
+                or not requested_title or not requested_artist
+                or len(requested_title & result_title) / len(requested_title) < .7
+                or len(requested_artist & result_artist) / len(requested_artist) < .7
+                or abs(float(record.get('duration') or 0) - duration) > 2):
+            return None
+        cache.mkdir(parents=True, exist_ok=True)
+        path.write_text(lyrics, encoding='utf-8')
+        return lyrics
+    except (OSError, ValueError, TypeError, json.JSONDecodeError):
+        return None
+
+
+def start_lyrics_lookup(track, cache):
+    if not _lyrics_slots.acquire(blocking=False):
+        return None
+    done, result = threading.Event(), [None]
+    def lookup():
+        try:
+            result[0] = load_synced_lyrics(track, cache)
+        finally:
+            done.set()
+            _lyrics_slots.release()
+    threading.Thread(target=lookup, daemon=True).start()
+    return done, result
 
 
 def emit(event, **data):
@@ -192,6 +391,8 @@ def run(config):
                 state.update(index=index, last=0)
                 started = time.monotonic()
                 try:
+                    source_url = track.get('audioUrl') or track.get('sourceUrl') or ''
+                    lyric_lookup = start_lyrics_lookup(track, cache / 'lyrics') if source_url.startswith('https://') else None
                     emit('progress', index=index, fraction=0, phase='Preparando')
                     if track.get('localPath'):
                         source, info = Path(track['localPath']), {}
@@ -221,8 +422,23 @@ def run(config):
                             emit('progress', index=index, fraction=.85, phase='Convirtiendo a ' + config['format'].upper())
                             convert_audio(source, target, track, config['ffmpeg'])
                             emit('progress', index=index, fraction=.95, phase='Guardando')
+                    artwork = load_artwork(track, info, cache / 'artwork')
+                    lyrics_path = None
+                    lyrics = None
+                    if lyric_lookup is not None:
+                        done, found = lyric_lookup
+                        if done.wait(timeout=1) and found[0]:
+                            lyrics = found[0]
+                            try:
+                                lyrics_path = lane_dir / 'lyrics.lrc'
+                                lyrics_path.write_text(lyrics, encoding='utf-8')
+                            except OSError:
+                                lyrics_path = None
+                    tagged = embed_metadata(target, artwork, lyrics)
                     emit('file', index=index, path=str(target), audioTitle=info.get('title', track['title']),
                          audioUrl=info.get('webpage_url', track.get('sourceUrl', '')),
+                         hasArtwork=tagged and artwork is not None, hasLyrics=tagged and lyrics is not None,
+                         lyricsPath=str(lyrics_path) if lyrics_path else None,
                          prepareSeconds=round(downloaded - started, 3), seconds=round(time.monotonic() - started, 3))
                     ack = work / f'ack-{index}.json'
                     deadline = time.monotonic() + 120

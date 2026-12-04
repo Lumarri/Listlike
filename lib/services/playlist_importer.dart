@@ -277,6 +277,7 @@ class PlaylistImporter {
             title: raw['title'] as String,
             artist: raw['subtitle'] as String? ?? 'Artista desconocido',
             durationSeconds: ((raw['duration'] as num? ?? 0) / 1000).round(),
+            coverUrl: _trackImage(raw['coverArt']?['sources']),
             sourceUrl: 'https://open.spotify.com/track/$trackId',
           ),
         );
@@ -330,6 +331,7 @@ class PlaylistImporter {
             title: t['title'] as String? ?? 'Sin título',
             artist: t['artist']?['name'] as String? ?? 'Artista desconocido',
             durationSeconds: (t['duration'] as num?)?.toInt() ?? 0,
+            coverUrl: t['album']?['cover_big'] as String?,
             sourceUrl:
                 t['link'] as String? ??
                 'https://www.deezer.com/track/${t['id']}',
@@ -410,6 +412,7 @@ class PlaylistImporter {
                         'YouTube')
                     as String,
             durationSeconds: (entry['duration'] as num?)?.round() ?? 0,
+            coverUrl: 'https://i.ytimg.com/vi/$video/hqdefault.jpg',
             sourceUrl: 'https://www.youtube.com/watch?v=$video',
           ),
         );
@@ -451,6 +454,10 @@ class PlaylistImporter {
       ? images.first['url'] as String
       : 'assets/images/coast.jpg';
 
+  String? _trackImage(dynamic images) => images is List && images.isNotEmpty
+      ? images.first['url'] as String?
+      : null;
+
   MusicPlaylist importText(String text, String filename, {Uri? baseUri}) {
     if (utf8.encode(text).length > 5 * 1024 * 1024) {
       throw const ImportFailure('El archivo supera los 5 MB.');
@@ -479,6 +486,7 @@ class PlaylistImporter {
               durationSeconds: (t['durationSeconds'] as num?)?.toInt() ?? 0,
               audioUrl: resolve(t['audioUrl'] as String?),
               sourceUrl: resolve(t['sourceUrl'] as String?),
+              coverUrl: resolve(t['coverUrl'] as String?),
             ),
           );
         }

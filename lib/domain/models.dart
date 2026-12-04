@@ -16,6 +16,7 @@ class Track {
     this.durationSeconds = 0,
     this.audioUrl,
     this.sourceUrl,
+    this.coverUrl,
   });
 
   final String id;
@@ -24,6 +25,7 @@ class Track {
   final int durationSeconds;
   final String? audioUrl;
   final String? sourceUrl;
+  final String? coverUrl;
   bool get needsExtraction => audioUrl == null && _isMusicLink(sourceUrl);
   bool get canDownload =>
       (audioUrl != null && audioUrl!.isNotEmpty) || needsExtraction;
@@ -49,6 +51,7 @@ class Track {
     durationSeconds: durationSeconds,
     audioUrl: url,
     sourceUrl: sourceUrl,
+    coverUrl: coverUrl,
   );
 
   Map<String, dynamic> toJson() => {
@@ -58,6 +61,7 @@ class Track {
     'durationSeconds': durationSeconds,
     'audioUrl': audioUrl,
     'sourceUrl': sourceUrl,
+    'coverUrl': coverUrl,
   };
 
   factory Track.fromJson(Map<String, dynamic> json) => Track(
@@ -67,6 +71,7 @@ class Track {
     durationSeconds: (json['durationSeconds'] as num?)?.toInt() ?? 0,
     audioUrl: json['audioUrl'] as String?,
     sourceUrl: json['sourceUrl'] as String?,
+    coverUrl: json['coverUrl'] as String?,
   );
 }
 

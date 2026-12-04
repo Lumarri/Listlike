@@ -245,6 +245,7 @@ class AppController extends ChangeNotifier {
                   if (t.audioUrl != null && !t.audioUrl!.startsWith('asset:'))
                     'audioUrl': t.audioUrl,
                   if (t.sourceUrl != null) 'sourceUrl': t.sourceUrl,
+                  if (t.coverUrl != null) 'coverUrl': t.coverUrl,
                 },
               )
               .toList(),

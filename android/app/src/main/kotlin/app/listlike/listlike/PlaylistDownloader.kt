@@ -170,6 +170,18 @@ class PlaylistDownloader(
                                     .put("requestedTitle", track["title"]).put("requestedArtist", track["artist"])
                                     .put("originalUrl", track["sourceUrl"] ?: track["audioUrl"] ?: "")
                                     .put("audioTitle", event.optString("audioTitle")).put("audioUrl", event.optString("audioUrl"))
+                                    .put("coverEmbedded", event.optBoolean("hasArtwork"))
+                                    .put("lyricsEmbedded", event.optBoolean("hasLyrics"))
+                                if (!event.isNull("lyricsPath")) {
+                                    try {
+                                        val lyrics = File(event.getString("lyricsPath"))
+                                        require(lyrics.canonicalPath.startsWith(work.canonicalPath + File.separator))
+                                        require(lyrics.isFile && lyrics.length() in 1..(512L * 1024))
+                                        val lyricsName = name.removeSuffix(".$format") + ".lrc"
+                                        publish(relative, lyricsName, "text/plain", lyrics.inputStream(), ::cancelled) { control.paused }
+                                        files[index]?.put("lyricsFile", lyricsName)
+                                    } catch (error: Exception) { Log.w("ListlikeMedia", "Could not save lyrics", error) }
+                                }
                                 fractions[index] = 1.0
                                 phases.remove(index)
                                 ack.put("ok", true)

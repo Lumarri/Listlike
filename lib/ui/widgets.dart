@@ -424,7 +424,9 @@ class PlayerBar extends StatelessWidget {
       child: Row(
         children: [
           CoverImage(
-            app.currentPlaylist?.cover ?? 'assets/images/coast.jpg',
+            track?.coverUrl ??
+                app.currentPlaylist?.cover ??
+                'assets/images/coast.jpg',
             width: wide ? 52 : 42,
             height: wide ? 52 : 42,
             radius: 8,

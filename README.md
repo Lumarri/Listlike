@@ -28,6 +28,8 @@ La descarga activa puede continuar en segundo plano y muestra una notificación 
 
 Puedes reproducir una canción mientras se descarga una playlist. La resolución de audio usa una cola independiente y el reproductor Android recibe las cabeceras HTTP de la fuente. Cambiar de canción cancela la preparación anterior; si falla la reproducción, el botón de reproducir vuelve a preparar el audio para reintentar. La primera preparación necesita conexión y puede tardar mientras YouTube resuelve el enlace.
 
+Cuando la fuente ofrece una imagen, Listlike intenta incrustar la portada de cada canción en MP3, M4A o WAV. También consulta [LRCLIB](https://lrclib.net/docs) sin solicitar claves y, si encuentra una letra sincronizada que coincide con el título, artista y duración, la incorpora al archivo. MP3 y WAV guardan letra sincronizada y texto; M4A guarda el texto, y además se guarda un archivo `.lrc` junto a la canción con la sincronización. La disponibilidad depende del catálogo y de los datos de la canción; algunos reproductores no muestran las etiquetas de WAV o la letra sincronizada incrustada. Si no se encuentra portada o letra, la canción se guarda igualmente. La búsqueda de letra se realiza en paralelo a la descarga y comparte título, artista y duración con LRCLIB.
+
 ## Plataformas
 
 | Enlace | Lectura de la lista | Procedencia del audio |
@@ -63,10 +65,12 @@ La lectura inicial de páginas de YouTube se procesa fuera del hilo principal pa
 
 Para comprobar descargas en paralelo, cancelación, archivos individuales, WAV, M4A y MP3 a 320 kb/s, instala `yt-dlp` en un entorno Python de desarrollo y ejecuta `python tool/verify_pipeline.py` con FFmpeg y ffprobe en PATH. La prueba usa únicamente muestras originales en un servidor local. Los tiempos medidos dependen de la red y del dispositivo.
 
+Para verificar portadas y letras incrustadas en los tres formatos, instala Mutagen y ejecuta `python tool/verify_artwork.py` con FFmpeg y ffprobe en PATH. `python tool/verify_lyrics.py` comprueba la validación de coincidencias y la caché sin consultar servicios externos.
+
 La implementación está en `lib/services/playlist_importer.dart`, `lib/services/youtube_catalog.dart`, `lib/services/download_service.dart`, `android/app/src/main/kotlin/app/listlike/listlike/PlaylistDownloader.kt` y `android/app/src/main/assets/listlike_engine.py`. Las pruebas cubren importación pública sin credenciales, listas incompletas, contrato del puente nativo, guardado automático, fallos parciales, cancelación, reintento de reproducción, cambios de canción durante la preparación y adaptación visual. El historial conserva la ruta guardada; no comprueba si el usuario mueve o borra el archivo posteriormente.
 
 ## Licencias y recursos
 
-El código de esta versión se distribuye bajo GPL-3.0, compatible con la biblioteca Android incluida. Consulta `LICENSE` y `THIRD_PARTY_NOTICES.md`. El código fuente correspondiente acompaña el APK en `dist/Listlike-1.4.0-source.zip`.
+El código de esta versión se distribuye bajo GPL-3.0, compatible con la biblioteca Android incluida. Consulta `LICENSE` y `THIRD_PARTY_NOTICES.md`. El código fuente correspondiente acompaña el APK en Releases.
 
 DM Sans utiliza SIL OFL, incluida en `assets/fonts/OFL.txt`. Las fotografías de Unsplash y sus enlaces originales están documentados en `tool/prepare_assets.py`. Las muestras de audio originales también se generan mediante ese script.

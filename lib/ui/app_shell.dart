@@ -1296,7 +1296,12 @@ class _AppShellState extends State<AppShell> {
           child: Row(
             children: [
               if (compact) ...[
-                CoverImage(playlist.cover, width: 39, height: 39, radius: 6),
+                CoverImage(
+                  track.coverUrl ?? playlist.cover,
+                  width: 39,
+                  height: 39,
+                  radius: 6,
+                ),
                 const SizedBox(width: 14),
               ] else
                 SizedBox(
