@@ -936,7 +936,7 @@ class _AppShellState extends State<AppShell> {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    '${playlist.tracks.length} canciones · ${playlist.isDemo ? 'Muestra original' : playlist.source.label}',
+                    '${playlist.tracks.length} canciones · ${playlist.isDemo ? 'Sessions' : playlist.source.label}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
@@ -977,34 +977,54 @@ class _AppShellState extends State<AppShell> {
     ),
   );
 
-  Widget importPanel(bool wide) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-    decoration: BoxDecoration(
-      color: Palette.surface,
-      borderRadius: BorderRadius.circular(10),
-    ),
-    child: Row(
-      children: [
-        const Icon(Icons.add_link_rounded, size: 20, color: Palette.muted),
-        const SizedBox(width: 12),
-        const Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Importa tu música',
-                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+  Widget importPanel(bool wide) => Material(
+    color: Palette.surface,
+    borderRadius: BorderRadius.circular(14),
+    child: InkWell(
+      onTap: importDialog,
+      borderRadius: BorderRadius.circular(14),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        child: Row(
+          children: [
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: Palette.lightGreen,
+                borderRadius: BorderRadius.circular(10),
               ),
-              SizedBox(height: 3),
-              Text(
-                'Spotify · YouTube Music · Deezer',
-                style: TextStyle(fontSize: 10, color: Palette.muted),
+              child: const Icon(
+                Icons.add_link_rounded,
+                size: 20,
+                color: Palette.green,
               ),
-            ],
-          ),
+            ),
+            const SizedBox(width: 12),
+            const Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Importa tu música',
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                  ),
+                  SizedBox(height: 3),
+                  Text(
+                    'Spotify · YouTube Music · Deezer',
+                    style: TextStyle(fontSize: 10, color: Palette.muted),
+                  ),
+                ],
+              ),
+            ),
+            const Icon(
+              Icons.arrow_forward_rounded,
+              size: 19,
+              color: Palette.muted,
+            ),
+          ],
         ),
-        TextButton(onPressed: importDialog, child: const Text('Añadir')),
-      ],
+      ),
     ),
   );
 

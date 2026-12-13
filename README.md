@@ -1,18 +1,27 @@
 # Listlike
 
-Tu música, organizada a tu manera. Listlike es una app Flutter para importar playlists públicas, reproducirlas y guardar canciones individuales en Android.
+**Tu música, organizada a tu manera.** Listlike es una aplicación de código abierto para importar playlists públicas, reproducirlas y guardar canciones individuales en Android.
 
-[Descargar APK para Android](https://github.com/Lumarri/Listlike/releases/latest) · [Uso](#instalar-y-usar) · [Plataformas compatibles](#plataformas) · [Desarrollo](#desarrollo)
+[Descargar para Android](https://github.com/Lumarri/Listlike/releases/latest) · [Cómo usarla](#instalar-y-usar) · [Plataformas compatibles](#plataformas) · [Código y desarrollo](#desarrollo)
+
+Importa un enlace de Spotify, YouTube Music o Deezer, elige las canciones y guárdalas en una carpeta. La aplicación incluye el motor de descarga: no necesitas configurar claves ni un servidor.
 
 ## Capturas
 
-Pantallas reales de la interfaz con las colecciones de muestra incluidas en la app.
+Vistas generadas con Flutter usando las colecciones de muestra incluidas en la aplicación.
 
-<img src="screenshots/listlike-mobile.png" width="200" alt="Biblioteca en Android"> <img src="screenshots/listlike-detail.png" width="200" alt="Detalle de una playlist"> <img src="screenshots/listlike-selection.png" width="200" alt="Selección de canciones"> <img src="screenshots/listlike-settings.png" width="200" alt="Ajustes de audio">
+| Biblioteca | Importar playlist | Tu música |
+| :---: | :---: | :---: |
+| <img src="screenshots/listlike-mobile.png" width="230" alt="Biblioteca de Listlike"> | <img src="screenshots/listlike-import.png" width="230" alt="Ventana para importar una playlist"> | <img src="screenshots/listlike-detail.png" width="230" alt="Detalle de una playlist"> |
+| **Selecciona qué guardar** | **Consulta tus descargas** | **Elige el formato** |
+| <img src="screenshots/listlike-selection.png" width="230" alt="Selección de canciones para descargar"> | <img src="screenshots/listlike-downloads.png" width="230" alt="Pantalla de descargas"> | <img src="screenshots/listlike-settings.png" width="230" alt="Ajustes de audio"> |
+
+<details>
+<summary>Ver la interfaz de escritorio</summary>
 
 ![Biblioteca en una ventana de escritorio](screenshots/listlike-desktop.png)
 
-App Flutter en español para pegar una playlist pública y descargar sus canciones en Android, sin introducir claves, tokens ni direcciones de servidores. Interfaz oscura inspirada en reproductores de música, con portadas, controles claros y navegación adaptable.
+</details>
 
 ## Instalar y usar
 
@@ -52,9 +61,13 @@ JSON/M3U y archivos HTTPS directos siguen disponibles como función adicional; l
 
 ## Desarrollo
 
+El [repositorio público](https://github.com/Lumarri/Listlike) contiene el código fuente, los recursos y las pruebas bajo GPL-3.0. Puedes clonarlo, estudiarlo y modificarlo conforme a la licencia; el código fuente también acompaña cada versión publicada.
+
 Flutter 3.47.7 / Dart 3.13.5. Android usa Java 17, API mínima 29, Maven Central y ABI ARM64. Las dependencias de Python, QuickJS y FFmpeg llegan con la biblioteca nativa. No hay campos ni ficheros de credenciales para Spotify o YouTube.
 
 ```sh
+git clone https://github.com/Lumarri/Listlike.git
+cd Listlike
 flutter pub get
 flutter analyze
 flutter test

@@ -22,6 +22,8 @@ void main() {
     'detail': const Size(390, 844),
     'selection': const Size(390, 844),
     'settings': const Size(390, 844),
+    'import': const Size(390, 844),
+    'downloads': const Size(390, 844),
   }.entries) {
     testWidgets('render ${entry.key}', (tester) async {
       tester.view.physicalSize = entry.value;
@@ -45,6 +47,14 @@ void main() {
       await tester.pumpAndSettle();
       if (entry.key == 'settings') {
         await tester.tap(find.text('Ajustes').last);
+        await tester.pumpAndSettle();
+      }
+      if (entry.key == 'import') {
+        await tester.tap(find.text('Importa tu música'));
+        await tester.pumpAndSettle();
+      }
+      if (entry.key == 'downloads') {
+        await tester.tap(find.text('Descargas').last);
         await tester.pumpAndSettle();
       }
       if (entry.key == 'detail' || entry.key == 'selection') {
